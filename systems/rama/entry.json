@@ -1,5 +1,11 @@
 {
     "name": "RAMA (Farseer)",
     "approach": "cells",
-    "open": false
+    "open": false,
+    "programs": [
+        {
+            "name": "rama_daemon",
+            "env": "RAMA_DAEMON_BINARY"
+        }
+    ]
 }
