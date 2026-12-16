@@ -20,6 +20,7 @@ import { renderMarkdown, escapeHtml } from './markdown.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'website', 'dist');
 const REPO_URL = 'https://github.com/farseerdev/FPABench';
+const SITE_URL = 'https://fpabench.farseer.com/';
 const MODEL_PAGE = 'website/model.md';
 const FML_EXAMPLE = 'Gross Margin';
 const PAGES = { 'README.md': 'about.html', [MODEL_PAGE]: 'model.html', 'tests/README.md': 'tests.html', 'tests/method.md': 'method.html', 'data/README.md': 'data.html' };
@@ -246,7 +247,7 @@ const modelHtml = modelPage();
 
 const subtitle = tagline.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase());
 const NAV = [
-    ['index.html', 'Results'],
+    ['./', 'Results'],
     ['tests.html', 'Tests'],
     ['method.html', 'Method'],
     ['data.html', 'Data'],
@@ -399,15 +400,38 @@ function dataPage() {
     return renderDoc(rel, src.replace(table[0], 'SIZE-TABLE\n')).html.replace('<p>SIZE-TABLE</p>', html);
 }
 
-function page({ title, body, current, scripts = [], wide = false }) {
+// Search engines show the description under the title, so each page has its own.
+const DESCRIPTIONS = {
+    'index.html': 'Results of FPABench, an open benchmark that times how fast planning engines load data, recalculate a P&L plan and answer reports.',
+    'about.html': 'About FPABench, an open performance benchmark for FP&A, EPM and planning software. Why it exists, its goals and who made it.',
+    'tests.html': 'The FPABench tests. Loads, writes, reads and model changes that a planning team does every day, all run on the same P&L model.',
+    'method.html': 'How FPABench measures planning engines. The runner, timing, the reference machine, repeats, scores, fair comparison and limitations.',
+    'data.html': 'The FPABench data. One made-up consumer goods company in six countries, in sizes from about 10 million to 10 billion model cells.',
+    'model.html': 'The FPABench model. A P&L for a consumer goods company, planned per customer, product and month, with actuals, budget and forecasts.',
+    '404.html': 'This page of FPABench does not exist.',
+};
+
+function page({ file, title, body, current, scripts = [], wide = false }) {
     const nav = NAV.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`).join(' | ');
+    const description = DESCRIPTIONS[file];
+    if (!description) fail(`website/build.mjs: ${file} has no entry in DESCRIPTIONS`);
+    const url = SITE_URL + (file === 'index.html' ? '' : file);
+    const fullTitle = `${siteName}: ${title}`;
+    const indexed = file !== '404.html';
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(siteName)}: ${escapeHtml(title)}</title>
-<meta name="description" content="${escapeHtml(tagline)}">
+<title>${escapeHtml(fullTitle)}</title>
+<meta name="description" content="${escapeHtml(description || tagline)}">
+${indexed ? `<link rel="canonical" href="${url}">` : `<base href="${SITE_URL}">\n<meta name="robots" content="noindex">`}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${escapeHtml(siteName)}">
+<meta property="og:title" content="${escapeHtml(fullTitle)}">
+<meta property="og:description" content="${escapeHtml(description || tagline)}">
+<meta property="og:url" content="${url}">
+<meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
@@ -422,7 +446,7 @@ ${scripts.map((s) => `<script src="${s}" defer></script>`).join('\n')}
 <body>
 <header class="site-header">
 <div class="title-row">
-<h1 class="site-title"><a href="index.html">${escapeHtml(siteName)}</a>: ${escapeHtml(title)}</h1>
+<h1 class="site-title"><a href="./">${escapeHtml(siteName)}</a>: ${escapeHtml(title)}</h1>
 <div class="theme-switch"><a class="star" href="${REPO_URL}" data-repo="${REPO_URL.replace('https://github.com/', '')}" aria-label="Star FPABench on GitHub"><span aria-hidden="true">★</span> Star<span class="star-count" hidden></span></a><button type="button" data-theme-choice="dark" aria-label="Dark theme" title="Dark theme">☾</button><button type="button" data-theme-choice="light" aria-label="Light theme" title="Light theme">☀</button></div>
 </div>
 <nav class="nav">${nav}</nav>
@@ -439,12 +463,37 @@ ${body}
 }
 
 const pages = {
-    'index.html': page({ title: subtitle, body: resultsHtml, current: 'index.html', scripts: ['results.js'], wide: true }),
-    'about.html': page({ title: 'about', body: about.html, current: 'about.html' }),
-    'tests.html': page({ title: 'the tests', body: renderDoc('tests/README.md', read('tests/README.md').replace(/^# .+\n+/, '')).html, current: 'tests.html' }),
-    'data.html': page({ title: 'the data', body: dataPage(), current: 'data.html' }),
-    'method.html': page({ title: 'the method', body: renderDoc('tests/method.md', read('tests/method.md').replace(/^# .+\n+/, '')).html, current: 'method.html' }),
-    'model.html': page({ title: 'the model', body: modelHtml, current: 'model.html' }),
+    'index.html': page({ file: 'index.html', title: subtitle, body: resultsHtml, current: './', scripts: ['results.js'], wide: true }),
+    'about.html': page({ file: 'about.html', title: 'about', body: about.html, current: 'about.html' }),
+    'tests.html': page({ file: 'tests.html', title: 'the tests', body: renderDoc('tests/README.md', read('tests/README.md').replace(/^# .+\n+/, '')).html, current: 'tests.html' }),
+    'data.html': page({ file: 'data.html', title: 'the data', body: dataPage(), current: 'data.html' }),
+    'method.html': page({ file: 'method.html', title: 'the method', body: renderDoc('tests/method.md', read('tests/method.md').replace(/^# .+\n+/, '')).html, current: 'method.html' }),
+    'model.html': page({ file: 'model.html', title: 'the model', body: modelHtml, current: 'model.html' }),
+    '404.html': page({
+        file: '404.html',
+        title: 'page not found',
+        body: '<p>There is no page at this address. <a href="./">The results</a> are on the home page.</p>',
+        current: '',
+    }),
+};
+
+// Duplicate descriptions hurt search results, so two pages may not share one.
+const seen = new Map();
+for (const [file, text] of Object.entries(DESCRIPTIONS)) {
+    if (seen.has(text)) fail(`website/build.mjs: ${file} and ${seen.get(text)} have the same description`);
+    seen.set(text, file);
+}
+
+const indexedPages = Object.keys(pages).filter((f) => f !== '404.html');
+const extraFiles = {
+    'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}sitemap.xml\n`,
+    'sitemap.xml': [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ...indexedPages.map((f) => `<url><loc>${SITE_URL}${f === 'index.html' ? '' : f}</loc></url>`),
+        '</urlset>',
+        '',
+    ].join('\n'),
 };
 
 if (errors.length > 0) {
@@ -457,7 +506,7 @@ if (process.argv.includes('--check')) {
 } else {
     fs.rmSync(OUT, { recursive: true, force: true });
     fs.mkdirSync(OUT, { recursive: true });
-    for (const [name, html] of Object.entries(pages)) fs.writeFileSync(path.join(OUT, name), html);
+    for (const [name, html] of Object.entries({ ...pages, ...extraFiles })) fs.writeFileSync(path.join(OUT, name), html);
     for (const asset of ASSETS) fs.copyFileSync(path.join(ROOT, 'website', asset), path.join(OUT, asset));
     console.log(`Wrote ${Object.keys(pages).length} pages to ${path.relative(process.cwd(), OUT) || '.'}.`);
 }
