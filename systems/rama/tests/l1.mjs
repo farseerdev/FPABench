@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { create, dbOf, snapshotOf, modelFile, modelImportFile, eachLine, readCsv } from '../db.mjs';
+import { copyDb, create, dbOf, snapshotOf, modelFile, modelImportFile, eachLine, readCsv } from '../db.mjs';
 
 // The JSON this test sends, read once when the file loads, so no file read is timed.
 const MODEL = modelFile('model.json');
@@ -141,7 +141,6 @@ export default {
     async teardown({ db, work, failed }) {
         await db?.close();
         if (failed) return;
-        fs.rmSync(snapshotOf(work), { recursive: true, force: true });
-        fs.cpSync(dbOf(work), snapshotOf(work), { recursive: true });
+        copyDb(dbOf(work), snapshotOf(work));
     },
 };

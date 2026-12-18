@@ -2,6 +2,11 @@
 
 Changes to the model, the data, the tests and the method, newest first. A change that can move a result raises the version.
 
+## 0.9-draft, 2026-12-18
+
+- The RAMA entry runs RAMA as a `rama_daemon` process and posts every command to its `/database/runCommand`, instead of calling the Node addon in process. RAMA no longer ships the addon. The entry starts one daemon per open database, reads its port from `RAMA_LISTENING`, and stops it on close. A snapshot of a database folder is a `cp -a --reflink=auto`. The pinned package is `@farseer/rama` 2.3.1-ba45ab6.0, instead of 2.0.0-7528851.0, and the system's version in the results is the daemon's build identifier. The commands are the same as before.
+- **Daemon results are a new series.** Every command now crosses HTTP and JSON, in a separate process, so a time is not comparable with a time from the addon entry. The addon results stay in `results/` as they were. Never put the two in one comparison. Every result of the daemon entry has to be run again from the start.
+
 ## 0.9-draft, 2026-11-19
 
 - The RAMA entry makes every call as a command through `Database.runCommand`: `MODEL_IMPORT`, `IMPORT_CELLS`, `UPDATE_CELLS`, `EVALUATE`, `GROUPED_READ`, and `GET_DTABLES`, `GET_VARIABLES` and `EXPORT_CELLS` for names and checks. Before, it opened transactions from JavaScript and called methods on them. Newer RAMA builds have only the command entry, so the old entry could not run on them. The pinned version runs the commands too.

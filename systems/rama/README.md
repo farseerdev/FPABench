@@ -2,7 +2,7 @@
 
 RAMA is Farseer's engine. Farseer makes FPABench, so this entry gets the same rules as every other one. Any tuning goes in a separate `rama-tuned` entry.
 
-RAMA is not open source. Its Node package is in Farseer's private npm registry, so outside Farseer this entry cannot be installed yet. The package downloads its binary for each platform from a public bucket.
+RAMA is not open source. Its package is in Farseer's private npm registry, so outside Farseer this entry cannot be installed yet. The package carries the `rama_daemon` executable for linux-x64 and darwin-arm64.
 
 ## Install
 
@@ -10,11 +10,13 @@ RAMA is not open source. Its Node package is in Farseer's private npm registry, 
 ./install.sh
 ```
 
-The script installs `@farseer/rama` 2.0.0-7528851.0 from Farseer's registry. On Ubuntu 24.04 it also installs `libatomic1` and the `libstdc++6` of GCC 16 from the Ubuntu toolchain PPA, because the binary needs `GLIBCXX_3.4.34`. Farseer runs RAMA on the same GCC 16 runtime. On Ubuntu 26.04 the binary runs as it is, with no extra packages.
+The script installs `@farseer/rama` 2.3.1-ba45ab6.0 from Farseer's registry, and on a system with `apt` the `libatomic1` the daemon needs. The daemon needs glibc 2.38 or newer, which Ubuntu 24.04 and 26.04 have. To run another build of the daemon, set `RAMA_DAEMON_BINARY` to its path.
+
+**Daemon numbers are a new series.** Until this change the entry ran RAMA in process, through the Node addon (RAMA 2.0, the results in `results/`). RAMA no longer ships the addon, so every command now goes over HTTP to a `rama_daemon` process. That is another process model, with the cost of HTTP and JSON on every command, so results from this entry are a new series. Never compare them with the addon results, or put them in one table as one series.
 
 ## How it runs
 
-Every call on a database is one command: a JSON body run through `Database.runCommand`, in process, through the Node addon. These are the bodies the Farseer backend sends, and `runCommand` is the entry newer RAMA builds have for them. `db.mjs` holds what the tests share.
+Every call on a database is one command: a JSON body posted to `/database/runCommand` of a `rama_daemon` process. These are the bodies the Farseer backend sends. The entry starts one daemon per open database (`rama_daemon <folder> --manager 127.0.0.1:0 --tenant fpabench --allow-local-file-paths`, with `--create` for a new folder), reads the port from its `RAMA_LISTENING` line, waits until `/database/status` answers, and stops it with SIGTERM on close. `db.mjs` holds what the tests share.
 
 | Step | Command |
 | --- | --- |
@@ -32,15 +34,15 @@ The names the commands need, such as the gid of a variable or of a member, come 
 
 The JSON `MODEL_IMPORT` takes is made ahead from the model by [`model/lib/rama/generate.mjs`](../../model/lib/rama/generate.mjs), into `model/` here. It is the JSON the backend sends when a model is pushed. `model.json` holds every dimension table with the members the model brings, Versions and Years included, and every variable. L1 adds the data's own members from the dataset's `dimensions/` files and sends it all in one `MODEL_IMPORT`. RAMA's built-in `Plan` version stays, with no cells. `m1.json` and `m4.json` hold only what tests M1 and M4 change. Run `node model/lib/rama/generate.mjs` after a model change, and `--check` to see that the files are current.
 
-`db.mjs` keeps the commands apart from the way they reach RAMA. The tests call `session()`'s functions, and `session()` only needs a function that runs one command body and gives its answer. Here that function is the addon's `runCommand`. An entry that reaches RAMA another way, such as a server, needs only another such function.
+`db.mjs` keeps the commands apart from the way they reach RAMA. The tests call `session()`'s functions, and `session()` only needs a function that runs one command body and gives its answer. Here that function is an HTTP post to the daemon.
 
 ## Settings
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Binary | `rama.node`, the release build | The package loads its slower dev build unless told otherwise |
+| Binary | `rama_daemon`, the release build the package carries | One process per open database, commands over HTTP |
 | Commits | Durable | A write command always commits to disk before it answers. The method turns durability on where a system has it. |
-| Abakus | Always on | RAMA 2.0 has no other engine, so it has no switch |
+| Abakus | Always on | RAMA has no other engine, so it has no switch |
 | Threads | RAMA's default | |
 | Versions | The five the data uses, and RAMA's built-in `Plan` | RAMA seeds a `Plan` version. It stays, with no cells, so no answer changes. |
 
