@@ -4,7 +4,7 @@ Version 0.9-draft. The method will change before version 1. Every change is list
 
 ## The runner
 
-One runner runs every [test](README.md) on every system. Each system has one file per test, written in its own calls: SQL for the SQL systems, the addon's calls for RAMA. The runner times each test the same way and checks its answers.
+One runner runs every [test](README.md) on every system. Each system has one file per test, written in its own calls: SQL for the SQL systems, commands to the `rama_daemon` for RAMA. The runner times each test the same way and checks its answers.
 
 An entry is a system plus one way of running it. For example, a database can have one entry that computes on read and another that stores results.
 
