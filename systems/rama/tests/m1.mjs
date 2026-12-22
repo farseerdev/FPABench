@@ -11,7 +11,7 @@ const CHANGE = modelFile('m1.json');
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
         context.change = modelImportFile(context.work, CHANGE);
     },
 

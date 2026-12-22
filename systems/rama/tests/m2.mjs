@@ -16,7 +16,7 @@ const customerTable = (customer, group, region) => ({
 export default {
     // Setup writes the JSON of the new customer to the file the command reads.
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
         const { customer, group, region } = context.pick;
         context.change = modelImportFile(context.work, JSON.stringify({ tables: [customerTable(customer, group, region)], variables: [] }));
     },

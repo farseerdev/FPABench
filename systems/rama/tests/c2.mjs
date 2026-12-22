@@ -10,7 +10,7 @@ const CHECKS = JSON.parse(modelFile('model.json')).variables.filter((v) => v.nam
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db }) {

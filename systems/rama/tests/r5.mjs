@@ -10,7 +10,7 @@ const VARIABLES = ['Gross Sales', 'Standard Discounts', 'Promo Discounts', 'Logi
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db, pick: { group } }) {

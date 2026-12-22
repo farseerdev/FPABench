@@ -8,7 +8,7 @@ import { restore, cell } from '../db.mjs';
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db, pick: { cells, country, months } }) {

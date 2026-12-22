@@ -1,33 +1,35 @@
-// What the RAMA tests share: the addon, the database folder, opening it, putting it back to the snapshot,
-// and the commands. Every call on a database is one command: the JSON body the Farseer backend sends, run
-// through Database.runCommand, which is the entry newer RAMA builds have.
+// What the RAMA tests share: the daemon, the database folder, opening it, putting it back to the snapshot,
+// and the commands. Every call on a database is one command: the JSON body the Farseer backend sends, posted
+// to a rama_daemon process on /database/runCommand.
 //
 // A write command runs in a transaction of its own. RAMA recalculates the cells the write reaches and commits
 // to disk before the command answers, so a write is visible, and durable, as soon as it returns.
 //
 // The tests only use what session() returns, and session() only needs a function that runs one command body.
-// Another way to reach RAMA, such as a server, needs another such function and nothing else.
+// Another way to reach RAMA needs another such function and nothing else.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
 import readline from 'node:readline';
+import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { splitCsv, readCsv } from '../../data/lib/csv.mjs';
 
 export { readCsv };
 
-const req = createRequire(import.meta.url);
-const pkgDir = process.env.RAMA_PATH ? path.resolve(process.env.RAMA_PATH) : path.dirname(req.resolve('@farseer/rama/package.json'));
-// The package loads its assertion-heavy dev binary unless told otherwise.
-if (!process.env.RAMA_NODE_ADDON_BINARY) process.env.RAMA_NODE_ADDON_BINARY = path.join(pkgDir, 'rama.node');
-export const rama = req(pkgDir);
+/** The rama_daemon executable: RAMA_DAEMON_BINARY, or the one the @farseer/rama package carries for this platform. */
+const DAEMON = process.env.RAMA_DAEMON_BINARY || createRequire(import.meta.url)('@farseer/rama').daemonPath();
+/** The tenant name the daemon serves its one database under. */
+const TENANT = 'fpabench';
 
-/** What goes in the results about the system. */
+/** What goes in the results about the system: the daemon's own identity, from `rama_daemon --version --json`. close() sets durableCommits to what the daemon answers. */
+const identity = JSON.parse(execFileSync(DAEMON, ['--version', '--json']).toString());
 export const system = {
     name: 'RAMA',
-    version: JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8')).version,
-    settings: { binary: 'rama.node (release)', durableCommits: true, abakus: true, threads: 'default' },
+    version: identity.build,
+    settings: { binary: 'rama_daemon (release)', transport: 'HTTP /database/runCommand', durableCommits: null, abakus: true, threads: 'default' },
 };
 
 /** The database folder of a work folder, and the snapshot L1 leaves next to it. */
@@ -52,38 +54,103 @@ export const cell = (variable, where) => `sum(${[q(variable), ...Object.entries(
 /** A file path as a command body takes it: with forward slashes. */
 const wirePath = (file) => file.replace(/\\/g, '/');
 
-/** Opens a database folder. Returns what session() returns. */
+/** Opens a database folder. Returns what session() returns. The daemon starts at once; ready() waits until it serves, and so does the first command. */
 export function open(work) {
-    return session(...addon(rama.openDB(dbOf(work))));
+    return session(...daemon(work, false));
 }
 
 /** Creates an empty database folder, with RAMA's builtin dimensions. */
 export function create(work) {
-    rama.dropDB(dbOf(work));
-    return session(...addon(rama.createDB(dbOf(work), true)));
+    fs.rmSync(dbOf(work), { recursive: true, force: true });
+    return session(...daemon(work, true));
+}
+
+/** One HTTP request with no timeouts: a load command answers only when it has finished, which can take hours. */
+function request(method, url, body) {
+    return new Promise((resolve, reject) => {
+        const u = new URL(url);
+        const headers = body === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) };
+        const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, agent: false, headers }, (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        });
+        req.on('error', reject);
+        req.setTimeout(0);
+        if (body !== undefined) req.write(body);
+        req.end();
+    });
 }
 
 /**
- * RAMA in process, through the Node addon: a function that runs one command body and gives its answer, and
- * one that closes the database.
+ * One rama_daemon process on the database folder, reached over HTTP: a function that runs one command body and
+ * gives its answer, and one that stops the process. The process is started now and the first command waits until
+ * it serves.
  */
-function addon(db) {
+function daemon(work, creating) {
+    const args = [dbOf(work), '--manager', '127.0.0.1:0', '--tenant', TENANT, '--allow-local-file-paths', '--commit-flush', 'on', ...(creating ? ['--create'] : [])];
+    const child = spawn(DAEMON, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+    let exited = false;
+    // Made here, so that close() cannot miss an exit that happens while it waits for something else.
+    const ended = new Promise((resolve) => child.once('exit', () => { exited = true; resolve(); }));
+    // The daemon prints RAMA_LISTENING <host:port> once it listens.
+    const listening = new Promise((resolve, reject) => {
+        let buf = '';
+        child.stdout.on('data', (d) => {
+            buf += d;
+            const m = /RAMA_LISTENING (\S+)/.exec(buf);
+            if (m) resolve('http://' + m[1]);
+        });
+        child.on('exit', (code, sig) => reject(new Error('rama_daemon ended before it listened: ' + (code ?? sig))));
+    });
+    // The daemon prints that line once the database is open, so the first status request normally answers 200.
+    // A request that fails or is refused is repeated.
+    const base = listening.then(async (url) => {
+        for (;;) {
+            if (exited) throw new Error('rama_daemon ended while opening the database');
+            const r = await request('GET', url + '/database/status?database=' + TENANT).catch(() => null);
+            if (r?.ok) return url;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    });
+    base.catch(() => {});
     const send = async (body) => {
-        const outcome = await db.runCommand(Buffer.from(JSON.stringify(body), 'utf8'));
-        if (outcome.status !== 'executed') throw new Error(`${body.type} was not executed: ${outcome.status}`);
-        const bytes = Buffer.from(outcome.result.buffer, outcome.result.byteOffset, outcome.result.byteLength);
-        if (bytes.length >= 4 && bytes.readUInt32LE(0) === 0xfd2fb528) throw new Error(`${body.type} answered compressed, which this entry never asks for`);
-        return bytes.length ? JSON.parse(bytes.toString('utf8')) : {};
+        const res = await request('POST', (await base) + '/database/runCommand', JSON.stringify({ ...body, database: TENANT }));
+        if (!res.ok) throw new Error(`${body.type} failed: ${res.status} ${res.text.slice(0, 400)}`);
+        return res.text.length ? JSON.parse(res.text) : {};
     };
-    return [send, () => db.close()];
+    /** Asks the daemon whether its commits wait for the disk, untimed, so the results say what it did. */
+    const checkDurable = async () => {
+        const answer = await request('GET', (await base) + '/daemon/settings');
+        system.settings.durableCommits = answer.ok && JSON.parse(answer.text).commitFlush === true;
+        if (!system.settings.durableCommits) throw new Error('rama_daemon does not flush its commits: ' + answer.status + ' ' + answer.text.slice(0, 200));
+    };
+    /** Stops the daemon and waits until it has ended. */
+    const close = async () => {
+        if (exited) return;
+        // Started before the check, so a daemon that does not answer is stopped too.
+        const hard = setTimeout(() => child.kill('SIGKILL'), 120000);
+        const durable = await checkDurable().then(() => null, (e) => e);
+        child.kill('SIGTERM');
+        await ended;
+        clearTimeout(hard);
+        if (durable) throw durable;
+    };
+    return [send, close, () => base];
+}
+
+/** Copies a database folder in full, as the other entries do: a copy that shares its blocks makes the first write to each block slower. */
+export function copyDb(from, to) {
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.cpSync(from, to, { recursive: true });
 }
 
 /**
  * The calls the tests make, over `send`, which runs one command body and gives its answer.
  * Returns { read, write, modelImport, importCsv, updateCells, evaluate, rows, storedValues, variable, gids,
- * memberNames, close }.
+ * memberNames, ready, close }.
  */
-function session(send, close) {
+function session(send, close, ready) {
     /** Runs a read command and gives its data. */
     const read = async (body) => (await send(body)).data;
     /** Runs a write command, with the next command id. It has committed to disk when it returns. */
@@ -188,20 +255,24 @@ function session(send, close) {
             fs.rmSync(filePath, { force: true });
             return values;
         },
+        /** Resolves once the daemon has opened the database. */
+        ready,
         close,
     };
 }
 
 /** Puts the database folder back to the snapshot, without opening it. */
 export function reset(work) {
-    fs.rmSync(dbOf(work), { recursive: true, force: true });
-    fs.cpSync(snapshotOf(work), dbOf(work), { recursive: true });
+    copyDb(snapshotOf(work), dbOf(work));
 }
 
-/** Puts the database folder back to the snapshot and opens it. */
-export function restore(work) {
+/** Puts the database folder back to the snapshot and opens it. Resolves once the daemon serves it, so no test but R8 times the open. */
+export async function restore(work) {
     reset(work);
-    return open(work);
+    const db = open(work);
+    // This fails only when the daemon has ended, so there is nothing to stop then.
+    await db.ready();
+    return db;
 }
 
 /**

@@ -12,7 +12,7 @@ const MEASURES = JSON.parse(modelFile('reads/R4.json')).measures;
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db }) {

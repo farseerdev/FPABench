@@ -14,7 +14,7 @@ const READS = [
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     run: async ({ db }) => {

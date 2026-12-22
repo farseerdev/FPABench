@@ -18,7 +18,7 @@ export default {
     // The customer's region, from the dataset, untimed. Its row goes in whole, with the new group, as the JSON
     // file the command reads.
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
         const row = readCsv(path.join(context.cells.base, 'dimensions', 'Customer.csv')).find((r) => r.Customer === context.pick.customer);
         const { customer, target } = context.pick;
         context.change = modelImportFile(context.work, JSON.stringify({ tables: [customerTable(customer, target, row.Region || 'NULL (Region)')], variables: [] }));

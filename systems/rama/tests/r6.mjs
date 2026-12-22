@@ -8,7 +8,7 @@ import { restore } from '../db.mjs';
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     run: ({ db }) => db.rows('Gross Margin', ['Country', 'Category', 'Price Tier'], { Versions: 'FC 6+6', Years: 'Y2026' }),
