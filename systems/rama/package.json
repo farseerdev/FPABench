@@ -1,9 +1,9 @@
 {
     "name": "fpabench-rama",
     "private": true,
-    "description": "FPABench entry: RAMA, Farseer's engine, through its Node addon.",
+    "description": "FPABench entry: RAMA, Farseer's engine, through its daemon, over HTTP.",
     "type": "module",
     "dependencies": {
-        "@farseer/rama": "2.0.0-7528851.0"
+        "@farseer/rama": "2.3.1-ba45ab6.0"
     }
 }

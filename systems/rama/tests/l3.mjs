@@ -8,11 +8,11 @@ import { restore, importCells } from '../db.mjs';
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db, work, pick }) {
-        db.rw((tx) => importCells(db, tx, work, [{ variable: 'IMPORT Unit Weight', at: { SKU: pick.sku }, value: pick.value }]));
+        await importCells(db, work, [{ variable: 'IMPORT Unit Weight', at: { SKU: pick.sku }, value: pick.value }]);
 
         return await db.rows('Logistics Cost', ['Country'], { Brand: pick.brand, Versions: 'FC 6+6', Years: 'Y2026' });
     },

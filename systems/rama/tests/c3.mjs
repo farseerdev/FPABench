@@ -6,11 +6,11 @@ import { restore, cell } from '../db.mjs';
 
 export default {
     async setup(context) {
-        context.db = restore(context.work);
+        context.db = await restore(context.work);
     },
 
     async run({ db, pick: { at, country, value } }) {
-        db.rw((tx) => tx.updateCells([], [{ type: 'VARIABLE', formula: cell('Volume Override IN', at), value }], [], false));
+        await db.updateCells([{ type: 'VARIABLE', formula: cell('Volume Override IN', at), value }]);
 
         return await db.rows('EBIT OUT', [], { Country: country, Versions: at.Versions, Years: at.Years });
     },
